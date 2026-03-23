@@ -1,0 +1,261 @@
+import pygame
+import sys
+import random
+import os
+
+# --- CONFIGURAÇÕES TÉCNICAS ---
+WIDTH, HEIGHT = 1000, 700
+FPS = 60
+
+# Cores Temáticas
+C_RED = (210, 30, 30)       # Fraque do Caim
+C_BLUE = (30, 100, 255)     # Olho Azul / Pomni
+C_WHITE = (240, 240, 240)   # Dentes / Luvas
+C_PURPLE = (140, 90, 210)   # Jax
+C_VOID = (5, 5, 15)         # O Vazio Profundo
+C_GOLD = (255, 210, 0)      # Detalhes da Bengala
+C_BLACK = (0, 0, 0)
+
+# Inicialização
+pygame.init()
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("THE AMAZING DIGITAL CIRCUS: PROTOCOLO DE ABSTRAÇÃO")
+clock = pygame.time.Clock()
+
+# Fontes
+f_title = pygame.font.SysFont("Courier New", 40, bold=True)
+f_text = pygame.font.SysFont("Arial", 20, bold=True)
+f_dialog = pygame.font.SysFont("Georgia", 22, italic=True)
+f_small = pygame.font.SysFont("Arial", 16)
+
+# --- HISTÓRIA ---
+STORY_BEAT = [
+    {"speaker": "CAIM", "text": "BEM-VINDO, SUPERSTAR! VOCÊ CHEGOU BEM NA HORA DO... ESPETÁCULO!"},
+    {"speaker": "POMNI", "text": "Caim... o que está acontecendo com as paredes? Elas estão sumindo!"},
+    {"speaker": "CAIM", "text": "Ah, isso? Apenas uma limpeza de disco! O Vazio é tão... espaçoso, não acha?"},
+    {"speaker": "JAX", "text": "Eu não me importaria de ser deletado se isso significasse não ouvir sua voz."},
+    {"speaker": "CAIM", "text": "Rápido! Alcance a saída antes que sua mente se transforme em estática!"}
+]
+
+# --- CLASSES DE ENTIDADE ---
+
+class Caine:
+    def __init__(self):
+        self.pos = [500, 180]
+        self.timer = 0
+
+    def draw(self, surface):
+        self.timer += 0.08
+        mouth_wave = abs(int(18 * pygame.math.sin(self.timer)))
+        
+        # Mandíbulas
+        pygame.draw.ellipse(surface, C_RED, (self.pos[0]-55, self.pos[1]-35-mouth_wave, 110, 55))
+        pygame.draw.ellipse(surface, C_RED, (self.pos[0]-55, self.pos[1]+5+mouth_wave, 110, 55))
+        
+        # Dentes Brancos
+        for i in range(6):
+            pygame.draw.rect(surface, C_WHITE, (self.pos[0]-45+(i*15), self.pos[1]-8-mouth_wave, 12, 12))
+            pygame.draw.rect(surface, C_WHITE, (self.pos[0]-45+(i*15), self.pos[1]+8+mouth_wave, 12, 12))
+            
+        # Olhos
+        pygame.draw.circle(surface, C_BLUE, (self.pos[0]-20, self.pos[1]), 12)
+        pygame.draw.circle(surface, (255, 0, 50), (self.pos[0]+20, self.pos[1]), 12)
+        
+        # Cartola
+        pygame.draw.rect(surface, C_BLACK, (self.pos[0]-25, self.pos[1]-85-mouth_wave, 50, 45))
+        pygame.draw.rect(surface, C_BLACK, (self.pos[0]-35, self.pos[1]-45-mouth_wave, 70, 7))
+
+class Jax:
+    def __init__(self):
+        self.pos = [800, 500]
+        self.target = [800, 500]
+        self.speed = 4
+
+    def update(self):
+        if random.random() < 0.02:
+            self.target = [random.randint(150, 850), random.randint(420, 650)]
+        
+        if self.pos[0] < self.target[0]: self.pos[0] += self.speed
+        else: self.pos[0] -= self.speed
+        if self.pos[1] < self.target[1]: self.pos[1] += self.speed
+        else: self.pos[1] -= self.speed
+
+    def draw(self, surface):
+        pygame.draw.rect(surface, C_PURPLE, (self.pos[0]-10, self.pos[1]-60, 20, 80))
+        pygame.draw.circle(surface, C_PURPLE, (self.pos[0], self.pos[1]-75), 22)
+        pygame.draw.ellipse(surface, C_PURPLE, (self.pos[0]-15, self.pos[1]-120, 10, 50))
+        pygame.draw.ellipse(surface, C_PURPLE, (self.pos[0]+5, self.pos[1]-120, 10, 50))
+        pygame.draw.rect(surface, (255, 255, 120), (self.pos[0]-12, self.pos[1]-80, 24, 8))
+
+# --- MOTOR DO JOGO MELHORADO ---
+
+class CircusEngine:
+    def __init__(self):
+        self.state = "MENU"
+        self.player_pos = [200, 550]
+        self.caine = Caine()
+        self.jax = Jax()
+        self.dialog_idx = 0
+        self.sanity = 100
+        self.glitch_timer = 0
+        self.exit_door = pygame.Rect(900, 450, 60, 100)
+        self.score = 0
+        self.time_elapsed = 0
+        self.escaped = False
+
+    def draw_ui(self):
+        # HUD de Sanidade com cor dinâmica
+        bar_width = self.sanity * 2
+        color = (0, 255, 150) if self.sanity > 50 else (255, 165, 0) if self.sanity > 20 else (255, 0, 0)
+        
+        pygame.draw.rect(screen, (40, 40, 40), (20, 20, 200, 25))
+        pygame.draw.rect(screen, color, (20, 20, bar_width, 25))
+        pygame.draw.rect(screen, C_WHITE, (20, 20, 200, 25), 2)
+        
+        txt = f_text.render(f"SANIDADE: {int(self.sanity)}%", True, C_WHITE)
+        screen.blit(txt, (20, 50))
+        
+        # Score
+        score_txt = f_small.render(f"PONTOS: {self.score}", True, C_GOLD)
+        screen.blit(score_txt, (WIDTH - 200, 20))
+        
+        # Tempo
+        time_txt = f_small.render(f"TEMPO: {int(self.time_elapsed)}s", True, C_GOLD)
+        screen.blit(time_txt, (WIDTH - 200, 50))
+
+    def draw_dialog(self):
+        if self.dialog_idx < len(STORY_BEAT):
+            beat = STORY_BEAT[self.dialog_idx]
+            pygame.draw.rect(screen, (20, 20, 40), (50, 480, 900, 180))
+            pygame.draw.rect(screen, C_WHITE, (50, 480, 900, 180), 3)
+            
+            name = f_title.render(beat["speaker"], True, C_GOLD)
+            screen.blit(name, (80, 500))
+            
+            # Quebra de texto automática
+            content = f_dialog.render(beat["text"], True, C_WHITE)
+            screen.blit(content, (80, 570))
+            
+            instr = f_text.render("[ESPAÇO PARA CONTINUAR]", True, (150, 150, 150))
+            screen.blit(instr, (680, 630))
+
+    def handle_physics(self):
+        keys = pygame.key.get_pressed()
+        old_pos = list(self.player_pos)
+        
+        if keys[pygame.K_w]: self.player_pos[1] -= 5
+        if keys[pygame.K_s]: self.player_pos[1] += 5
+        if keys[pygame.K_a]: self.player_pos[0] -= 5
+        if keys[pygame.K_d]: self.player_pos[0] += 5
+
+        # Colisão com Jax
+        p_rect = pygame.Rect(self.player_pos[0]-15, self.player_pos[1]-15, 30, 30)
+        j_rect = pygame.Rect(self.jax.pos[0]-20, self.jax.pos[1]-80, 40, 100)
+        if p_rect.colliderect(j_rect):
+            self.sanity -= 0.5
+            self.player_pos = old_pos
+
+        # Vazio (Fora do palco)
+        if not (100 < self.player_pos[0] < 900 and 400 < self.player_pos[1] < 680):
+            self.sanity -= 0.3
+            self.glitch_timer = 5
+        else:
+            self.glitch_timer = 0
+            self.score += 0.1
+
+        # Saída
+        if p_rect.colliderect(self.exit_door):
+            self.sanity -= 2
+            print("⚠️ A saída é falsa! Você foi enganado por Caim!")
+
+        # Morte
+        if self.sanity <= 0:
+            self.state = "ABSTRAÇÃO"
+
+    def run(self):
+        running = True
+        while running:
+            screen.fill(C_VOID)
+            dt = clock.tick(FPS) / 1000.0
+            
+            if self.state == "PLAYING":
+                self.time_elapsed += dt
+            
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    pygame.quit()
+                    sys.exit()
+                if event.type == pygame.KEYDOWN:
+                    if self.state == "DIALOG" and event.key == pygame.K_SPACE:
+                        self.dialog_idx += 1
+                        if self.dialog_idx >= len(STORY_BEAT):
+                            self.state = "PLAYING"
+                    elif self.state == "ABSTRAÇÃO" and event.key == pygame.K_r:
+                        self.__init__()
+
+            if self.state == "MENU":
+                t = f_title.render("O INCRÍVEL CIRCO DIGITAL", True, C_RED)
+                screen.blit(t, (WIDTH//2 - t.get_width()//2, 200))
+                
+                # Botão melhorado
+                btn_text = f_text.render("CLIQUE PARA ENTRAR", True, C_WHITE)
+                btn_rect = btn_text.get_rect(center=(WIDTH//2, 450))
+                btn_bg = pygame.Rect(btn_rect.x - 20, btn_rect.y - 10, btn_rect.width + 40, btn_rect.height + 20)
+                pygame.draw.rect(screen, (40, 40, 40), btn_bg)
+                pygame.draw.rect(screen, C_WHITE, btn_bg, 3)
+                screen.blit(btn_text, btn_rect)
+                
+                if btn_rect.collidepoint(pygame.mouse.get_pos()) and pygame.mouse.get_pressed()[0]:
+                    self.state = "DIALOG"
+
+            elif self.state == "PLAYING" or self.state == "DIALOG":
+                # Cenário
+                pygame.draw.rect(screen, (80, 30, 30), (100, 400, 800, 280))
+                pygame.draw.rect(screen, (255, 0, 0), self.exit_door, 4)
+                
+                # Texto da saída
+                exit_txt = f_small.render("SAÍDA", True, C_GOLD)
+                screen.blit(exit_txt, (self.exit_door.x - 10, self.exit_door.y + 35))
+                
+                if self.state == "PLAYING":
+                    self.handle_physics()
+                
+                self.jax.update()
+                self.jax.draw(screen)
+                self.caine.draw(screen)
+                
+                # Jogador
+                pygame.draw.circle(screen, C_BLUE, (self.player_pos[0], self.player_pos[1]), 18)
+                pygame.draw.circle(screen, C_RED, (self.player_pos[0]-8, self.player_pos[1]-8), 6)
+
+                # Glitch
+                if self.glitch_timer > 0:
+                    for _ in range(5):
+                        pygame.draw.line(screen, (0, 255, 50), (0, random.randint(0, 700)), (1000, random.randint(0, 700)), 1)
+                
+                self.draw_ui()
+                if self.state == "DIALOG":
+                    self.draw_dialog()
+
+            elif self.state == "ABSTRAÇÃO":
+                screen.fill(C_BLACK)
+                # Efeito psicodélico
+                for _ in range(30):
+                    pygame.draw.circle(screen, (random.randint(0, 255), 0, random.randint(0, 255)),
+                                      (WIDTH//2 + random.randint(-60, 60), HEIGHT//2 + random.randint(-60, 60)),
+                                      random.randint(5, 20))
+                
+                m = f_title.render("VOCÊ ABSTRAIU.", True, C_WHITE)
+                screen.blit(m, (WIDTH//2 - m.get_width()//2, HEIGHT//2 - 50))
+                
+                s = f_text.render(f"SOBREVIVEU POR {int(self.time_elapsed)}s", True, C_GOLD)
+                screen.blit(s, (WIDTH//2 - s.get_width()//2, HEIGHT//2 + 50))
+                
+                r = f_text.render("PRESSIONE R PARA REINICIAR", True, C_WHITE)
+                screen.blit(r, (WIDTH//2 - r.get_width()//2, HEIGHT//2 + 150))
+
+            pygame.display.flip()
+
+if __name__ == "__main__":
+    game = CircusEngine()
+    game.run()
